@@ -584,6 +584,8 @@ export interface InventoryItemForRecommendation {
   quantity: number;
   unit?: string | null;
   expiration_date?: string | null;
+  /** P3: inventory row / lot identity, echoed back in evidence. */
+  lot_id?: string | null;
 }
 
 /**
@@ -593,6 +595,8 @@ export interface InventoryRecommendRequest {
   inventory: InventoryItemForRecommendation[];
   preferences?: string;
   num_recipes?: number;
+  /** P3 M1: the date expiry is judged against (YYYY-MM-DD). */
+  as_of_date?: string;
 }
 
 /**
@@ -606,6 +610,10 @@ export interface InventoryRecipeRecommendation {
   ingredients_missing: string[];
   expiring_ingredients_used: string[];
   reason: string;
+  /** P3 M3: server-built facts. When present, the UI renders from these. */
+  evidence?: IngredientEvidence[];
+  /** P3 M3: how the server treated the model's proposal. */
+  verification?: RecommendationVerification | null;
 }
 
 /**
@@ -615,6 +623,84 @@ export interface InventoryRecommendResponse {
   recommendations: InventoryRecipeRecommendation[];
   shopping_suggestions: string[];
   overall_reasoning: string;
+  /** P3 M1: what the deterministic expiry gate and verifier did. */
+  safety?: RecommendationSafetyReport | null;
+}
+
+// --- P3 M1/M3: safety gate and evidence (backend/api/recommendation_evidence.py) ---
+
+export type IngredientAvailability =
+  | "available"
+  | "insufficient"
+  | "missing"
+  | "expired_only"
+  | "unverified_expiry";
+
+export interface LotEvidence {
+  lot_id: string | null;
+  ingredient_id: number;
+  quantity: number;
+  unit: string | null;
+  expiration_date: string | null;
+  usable: boolean;
+  status: "no_date" | "fresh" | "expired" | "invalid_date";
+}
+
+export interface IngredientEvidence {
+  ingredient_id: number;
+  ingredient_name: string;
+  availability: IngredientAvailability;
+  /** Null when the usable lots use different units. */
+  usable_quantity: number | null;
+  unit: string | null;
+  /** Sorted ISO expiry dates of the usable lots. */
+  expiry_evidence: string[];
+  expiring_soon: boolean;
+  /** Held only in expired or undatable lots; never counted as usable. */
+  excluded_quantity: number;
+  lots: LotEvidence[];
+  verification_status: "verified" | "unverified";
+}
+
+export interface VerificationIssue {
+  code: string;
+  field: string;
+  detail: string;
+  value?: string | null;
+}
+
+export interface RecommendationVerification {
+  status: "verified" | "repaired";
+  reason_source: "model" | "canonical";
+  issues: VerificationIssue[];
+}
+
+export interface ExcludedLot {
+  lot_id: string | null;
+  ingredient_id: number;
+  name: string;
+  expiration_date: string | null;
+  reason: "expired" | "invalid_date" | "invalid_quantity";
+}
+
+export interface RejectedRecommendation {
+  recipe_id: number | null;
+  recipe_name: string | null;
+  reasons: string[];
+}
+
+export interface RecommendationSafetyReport {
+  rule_version: string;
+  as_of_date: string;
+  catalogue_version: string;
+  requested: number;
+  returned: number;
+  eligible_candidates: number;
+  ineligible_candidates: number;
+  excluded_lots: ExcludedLot[];
+  rejected: RejectedRecommendation[];
+  dropped_shopping_suggestions: string[];
+  notice: string | null;
 }
 
 // --- Smart Cart Dashboard Widget Types ---

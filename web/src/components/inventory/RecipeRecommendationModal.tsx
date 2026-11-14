@@ -27,8 +27,20 @@ import {
   Lightbulb,
   Plus,
   Utensils,
+  ShieldCheck,
+  ShieldAlert,
 } from "lucide-react";
-import type { InventoryRecipeRecommendation, InventoryRecommendResponse } from "@/types/data";
+import type {
+  InventoryRecipeRecommendation,
+  InventoryRecommendResponse,
+  RecommendationSafetyReport,
+} from "@/types/data";
+import {
+  describeExclusion,
+  describeRejection,
+  recommendationView,
+  type IngredientChip,
+} from "@/lib/inventory-recommend/view";
 
 interface RecipeRecommendationModalProps {
   isOpen: boolean;
@@ -88,6 +100,9 @@ export function RecipeRecommendationModal({
         ) : recommendations ? (
           <ScrollArea className="max-h-[calc(90vh-180px)]">
             <div className="space-y-6 p-6">
+              {/* P3 M1: what the deterministic safety gate did */}
+              {recommendations.safety && <SafetyPanel safety={recommendations.safety} />}
+
               {/* AI Summary Card */}
               {recommendations.overall_reasoning && (
                 <Card className="rounded-none border-2 border-black bg-gradient-to-br from-emerald-50 to-teal-50 shadow-[2px_2px_0_0_rgba(0,0,0,1)]">
@@ -255,6 +270,67 @@ function ShoppingSuggestions({ suggestions, onAddToShoppingList }: ShoppingSugge
   );
 }
 
+// P3 M1: Safety panel — fewer-results notice, uncounted stock, withheld suggestions
+function SafetyPanel({ safety }: { safety: RecommendationSafetyReport }) {
+  const hasDetail =
+    !!safety.notice || safety.excluded_lots.length > 0 || safety.rejected.length > 0;
+  return (
+    <div
+      data-testid="safety-panel"
+      className="space-y-2 rounded-none border-2 border-black bg-white p-4 shadow-[2px_2px_0_0_rgba(0,0,0,1)]"
+    >
+      <div className="flex items-center gap-2 text-sm font-semibold">
+        <ShieldCheck className="size-4 text-emerald-700" aria-hidden />
+        Food-safety check · as of {safety.as_of_date}
+      </div>
+      {safety.notice && (
+        <p data-testid="safety-notice" className="text-sm font-medium text-amber-800">
+          {safety.notice}
+        </p>
+      )}
+      {safety.excluded_lots.length > 0 && (
+        <p data-testid="excluded-lots" className="text-muted-foreground text-xs">
+          Not counted as available: {safety.excluded_lots.map(describeExclusion).join(", ")}
+        </p>
+      )}
+      {safety.rejected.length > 0 && (
+        <div data-testid="withheld-suggestions" className="text-muted-foreground text-xs">
+          <p className="font-medium">
+            {safety.rejected.length} AI suggestion{safety.rejected.length > 1 ? "s" : ""} withheld:
+          </p>
+          <ul className="list-disc pl-5">
+            {safety.rejected.map((r, i) => (
+              <li key={`${r.recipe_id ?? "x"}-${i}`}>
+                {describeRejection(r.recipe_name, r.reasons)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {!hasDetail && (
+        <p className="text-muted-foreground text-xs">
+          No expired stock was relied on, and every suggestion was checked against the recipe
+          catalogue.
+        </p>
+      )}
+    </div>
+  );
+}
+
+function IngredientChipLabel({ item }: { item: IngredientChip }) {
+  return (
+    <>
+      {item.name}
+      {item.detail && <span className="ml-1 font-normal opacity-75">· {item.detail}</span>}
+      {item.excludedQuantity > 0 && (
+        <span className="ml-1 font-normal opacity-75">
+          (+{item.excludedQuantity} expired, not counted)
+        </span>
+      )}
+    </>
+  );
+}
+
 // Recipe Card Component
 interface RecipeCardProps {
   recipe: InventoryRecipeRecommendation;
@@ -276,9 +352,10 @@ function RecipeCard({
   getMatchScoreColor,
   getMatchScoreLabel,
 }: RecipeCardProps) {
-  const totalIngredients = recipe.ingredients_available.length + recipe.ingredients_missing.length;
-  const progressValue =
-    totalIngredients > 0 ? (recipe.ingredients_available.length / totalIngredients) * 100 : 0;
+  // P3 M3: lists and badges come from server evidence when it is present.
+  const view = recommendationView(recipe);
+  const totalIngredients = view.available.length + view.missing.length;
+  const progressValue = totalIngredients > 0 ? (view.available.length / totalIngredients) * 100 : 0;
 
   return (
     <Card
@@ -294,6 +371,26 @@ function RecipeCard({
                   {index + 1}
                 </div>
                 <CardTitle className="truncate text-base">{recipe.recipe_name}</CardTitle>
+                {view.verification === "verified" && (
+                  <Badge
+                    data-testid="verification-badge"
+                    title="Every ingredient fact was checked against the recipe catalogue and your pantry"
+                    className="shrink-0 rounded-none border-2 border-emerald-700 bg-emerald-100 text-emerald-800"
+                  >
+                    <ShieldCheck className="mr-1 size-3" aria-hidden />
+                    Verified
+                  </Badge>
+                )}
+                {view.verification === "repaired" && (
+                  <Badge
+                    data-testid="verification-badge"
+                    title={view.issues.map((i) => i.detail).join("; ")}
+                    className="shrink-0 rounded-none border-2 border-amber-700 bg-amber-100 text-amber-800"
+                  >
+                    <ShieldAlert className="mr-1 size-3" aria-hidden />
+                    Corrected
+                  </Badge>
+                )}
               </div>
               <CardDescription className="line-clamp-2">{recipe.reason}</CardDescription>
             </div>
@@ -314,20 +411,19 @@ function RecipeCard({
             <div className="text-muted-foreground flex justify-between text-xs">
               <span>Ingredient coverage</span>
               <span>
-                {recipe.ingredients_available.length} of {totalIngredients}
+                {view.available.length} of {totalIngredients}
               </span>
             </div>
             <Progress value={progressValue} className="h-2 rounded-none border border-black" />
           </div>
 
           {/* Expiring Warning */}
-          {recipe.expiring_ingredients_used.length > 0 && (
+          {view.expiring.length > 0 && (
             <div className="mt-3 flex items-center gap-2 rounded-none border-2 border-black bg-amber-100 px-3 py-2">
               <Clock className="size-4 shrink-0 text-amber-700" />
               <span className="text-xs font-medium text-amber-800">
-                Uses {recipe.expiring_ingredients_used.length} expiring ingredient
-                {recipe.expiring_ingredients_used.length > 1 ? "s" : ""}:{" "}
-                {recipe.expiring_ingredients_used.join(", ")}
+                Uses {view.expiring.length} expiring ingredient
+                {view.expiring.length > 1 ? "s" : ""}: {view.expiring.join(", ")}
               </span>
             </div>
           )}
@@ -346,21 +442,21 @@ function RecipeCard({
             {/* Ingredients Grid */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               {/* Available Ingredients */}
-              {recipe.ingredients_available.length > 0 && (
+              {view.available.length > 0 && (
                 <div className="space-y-2">
                   <h4 className="flex items-center gap-2 text-sm font-bold text-emerald-700">
                     <Check className="size-4" />
-                    You Have ({recipe.ingredients_available.length})
+                    You Have ({view.available.length})
                   </h4>
                   <div className="flex flex-wrap gap-1.5">
-                    {recipe.ingredients_available.map((ing) => (
+                    {view.available.map((ing) => (
                       <Badge
-                        key={ing}
+                        key={ing.name}
                         variant="outline"
                         className="rounded-none border-2 border-emerald-600 bg-emerald-100 text-emerald-800"
                       >
                         <Check className="mr-1 size-3" />
-                        {ing}
+                        <IngredientChipLabel item={ing} />
                       </Badge>
                     ))}
                   </div>
@@ -368,26 +464,44 @@ function RecipeCard({
               )}
 
               {/* Missing Ingredients */}
-              {recipe.ingredients_missing.length > 0 && (
+              {view.missing.length > 0 && (
                 <div className="space-y-2">
                   <h4 className="flex items-center gap-2 text-sm font-bold text-rose-700">
                     <AlertCircle className="size-4" />
-                    Missing ({recipe.ingredients_missing.length})
+                    Missing ({view.missing.length})
                   </h4>
                   <div className="flex flex-wrap gap-1.5">
-                    {recipe.ingredients_missing.map((ing) => (
+                    {view.missing.map((ing) => (
                       <Badge
-                        key={ing}
+                        key={ing.name}
                         variant="outline"
                         className="rounded-none border-2 border-rose-600 bg-rose-100 text-rose-800"
                       >
-                        {ing}
+                        <IngredientChipLabel item={ing} />
                       </Badge>
                     ))}
                   </div>
                 </div>
               )}
             </div>
+
+            {/* P3 M3: what the server corrected in the AI's proposal */}
+            {view.issues.length > 0 && (
+              <div
+                data-testid="verification-issues"
+                className="space-y-1 rounded-none border-2 border-amber-700 bg-amber-50 p-3 text-xs text-amber-900"
+              >
+                <p className="font-semibold">
+                  Corrected from the recipe catalogue
+                  {view.reasonIsCanonical ? " (the AI's explanation was replaced)" : ""}:
+                </p>
+                <ul className="list-disc pl-5">
+                  {view.issues.map((issue, i) => (
+                    <li key={`${issue.code}-${i}`}>{issue.detail}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Actions */}
             <div className="flex flex-wrap gap-2 pt-2">
@@ -402,15 +516,15 @@ function RecipeCard({
                   View Recipe
                 </a>
               </Button>
-              {recipe.ingredients_missing.length > 0 && onAddToShoppingList && (
+              {view.missing.length > 0 && onAddToShoppingList && (
                 <Button
                   size="sm"
                   variant="outline"
                   className="rounded-none border-2 border-black shadow-[2px_2px_0_0_rgba(0,0,0,1)] transition-all hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none"
-                  onClick={() => onAddToShoppingList(recipe.ingredients_missing)}
+                  onClick={() => onAddToShoppingList(view.missing.map((m) => m.name))}
                 >
                   <ShoppingCart className="mr-2 size-4" />
-                  Add {recipe.ingredients_missing.length} Missing to List
+                  Add {view.missing.length} Missing to List
                 </Button>
               )}
             </div>

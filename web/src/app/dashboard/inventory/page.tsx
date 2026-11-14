@@ -1,9 +1,20 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Package, Lightbulb, Loader2, Plus, X, CheckSquare, Square, Trash2 } from "lucide-react";
+import {
+  Package,
+  Lightbulb,
+  Loader2,
+  Plus,
+  X,
+  CheckSquare,
+  Square,
+  Trash2,
+  ShieldCheck,
+} from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useReceiptRanking } from "@/hooks/useReceiptRanking";
+import { useVerifiedRecommendations } from "@/hooks/useVerifiedRecommendations";
 import {
   LocationTabs,
   InventorySearchBar,
@@ -14,6 +25,7 @@ import {
   DeleteInventoryDialog,
   BatchDeleteDialog,
 } from "@/components/inventory";
+import { RecipeRecommendationModal } from "@/components/inventory/RecipeRecommendationModal";
 import ReceiptRecommendationsDialog from "@/components/receipt/ReceiptRecommendationsDialog";
 import { ingredientNamesOf, toInventorySnapshots } from "@/lib/receipt/view";
 import type { InventoryLocation, InventoryItemWithDetails, InventorySummary } from "@/types/data";
@@ -128,6 +140,12 @@ export default function InventoryPage() {
     setIsRecommendModalOpen(true);
     void ranking.rank({ limit: 5 });
   };
+
+  // P3 (M1 + M3): Gemini suggestions behind the expiry gate and catalogue verifier.
+  const verified = useVerifiedRecommendations({
+    onError: (message) =>
+      toast({ title: "AI suggestions unavailable", description: message, variant: "destructive" }),
+  });
 
   const handleCloseRecommendations = () => {
     setIsRecommendModalOpen(false);
@@ -303,6 +321,18 @@ export default function InventoryPage() {
                   <span>Suggest Recipes</span>
                 </>
               )}
+            </button>
+            <button
+              onClick={() => void verified.request({ num_recipes: 5 })}
+              disabled={verified.isLoading || items.length === 0 || isSelectMode}
+              className="brutalism-button-secondary flex items-center gap-2 px-4 py-2 disabled:opacity-50"
+            >
+              {verified.isLoading ? (
+                <Loader2 className="size-4 animate-spin" />
+              ) : (
+                <ShieldCheck className="size-4" />
+              )}
+              <span>AI Suggestions (verified)</span>
             </button>
           </div>
         </div>
@@ -486,6 +516,13 @@ export default function InventoryPage() {
             description: `${result.written.length} item${result.written.length === 1 ? "" : "s"} added`,
           })
         }
+      />
+
+      <RecipeRecommendationModal
+        isOpen={verified.isOpen}
+        onClose={verified.close}
+        recommendations={verified.data}
+        isLoading={verified.isLoading}
       />
     </div>
   );

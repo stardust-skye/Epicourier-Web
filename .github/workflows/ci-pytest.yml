@@ -7,6 +7,7 @@ on:
       - "backend/**"
       - "p2/contracts/**"
       - "p2/eval/**"
+      - "p3/eval/**"
       - ".github/workflows/ci-pytest.yml"
   push:
     branches: [se26f-p2]
@@ -14,6 +15,7 @@ on:
       - "backend/**"
       - "p2/contracts/**"
       - "p2/eval/**"
+      - "p3/eval/**"
       - ".github/workflows/ci-pytest.yml"
 
 permissions:
@@ -143,7 +145,11 @@ jobs:
       # given on the command line. google-genai raises if constructed with no key
       # at all, so a placeholder lets the object exist. No request is made at
       # import time; nothing here reaches Google.
-      - name: Run P2 pytest
+      #
+      # P3 (M1/M3): tests/p3 is keyless as well — Gemini is replaced by a scripted
+      # stand-in and canonical data comes from backend/dataset. It also runs the
+      # production gate and verifier over every case of the frozen p3/eval corpus.
+      - name: Run P2 and P3 pytest
         env:
           EPICOURIER_OFFLINE: "1"
           GEMINI_KEY: "offline-placeholder-not-a-real-key"
@@ -152,7 +158,7 @@ jobs:
           # the object is not connecting to anything.
           NEXT_PUBLIC_SUPABASE_URL: "https://placeholder.supabase.co"
           NEXT_PUBLIC_SUPABASE_ANON_KEY: "offline-placeholder-not-a-real-key"
-        run: uv run pytest tests/p2 -q --junitxml=pytest-report.xml
+        run: uv run pytest tests/p2 tests/p3 -q --junitxml=pytest-report.xml
 
       # Proves the above claim rather than asserting it. Collection of the full
       # suite is expected to fail without a key; if it ever starts succeeding,

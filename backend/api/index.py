@@ -103,6 +103,7 @@ def inventory_recommend(req: InventoryRecommendRequest):
             inventory=req.inventory,
             preferences=req.preferences,
             num_recipes=req.num_recipes,
+            as_of_date=req.as_of_date,  # P3 M1: expiry is judged on this date
         )
         return result
     except ValueError as e:
