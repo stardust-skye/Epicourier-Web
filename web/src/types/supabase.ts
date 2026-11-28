@@ -839,6 +839,10 @@ export type Database = {
         Args: { p_preview_id: string; p_request_id: string };
         Returns: Json;
       };
+      consume_inventory_fefo: {
+        Args: { p_inventory_id: string; p_quantity: number };
+        Returns: Json;
+      };
       immutable_month_start: { Args: { d: string }; Returns: string };
       update_streak: {
         Args: {

@@ -52,6 +52,7 @@ export default function InventoryItemCard({
   const [isHovered, setIsHovered] = useState(false);
   const [isConsumeOpen, setIsConsumeOpen] = useState(false);
   const [consumeQuantity, setConsumeQuantity] = useState("1");
+  const [isConsuming, setIsConsuming] = useState(false);
 
   const locationColor = LOCATION_COLORS[item.location] || "bg-gray-100";
 
@@ -68,7 +69,7 @@ export default function InventoryItemCard({
     onDelete(item);
   };
 
-    const handleConsume = async (e: React.MouseEvent) => {
+  const handleConsume = async (e: React.MouseEvent) => {
     e.stopPropagation();
 
     const quantity = Number(consumeQuantity);
@@ -77,23 +78,23 @@ export default function InventoryItemCard({
       !onConsume ||
       !Number.isFinite(quantity) ||
       quantity <= 0 ||
-      quantity > item.quantity
+      quantity > item.quantity ||
+      Number(quantity.toFixed(2)) !== quantity ||
+      isConsuming
     ) {
       return;
     }
 
+    setIsConsuming(true);
     try {
       await onConsume(item, quantity);
       setIsConsumeOpen(false);
       setConsumeQuantity("1");
     } catch {
       // Keep the input open so the user can retry.
+    } finally {
+      setIsConsuming(false);
     }
-  };
-
-    await onConsume(item, quantity);
-    setIsConsumeOpen(false);
-    setConsumeQuantity("1");
   };
 
   return (
@@ -169,15 +170,15 @@ export default function InventoryItemCard({
         </div>
 
         {/* Badges */}
-                {!isSelectMode && onConsume && (
-          <div
-            className="mb-4"
-            onClick={(e) => e.stopPropagation()}
-          >
+        {!isSelectMode && onConsume && item.quantity > 0 && (
+          <div className="mb-4" onClick={(e) => e.stopPropagation()}>
             {!isConsumeOpen ? (
               <button
                 type="button"
-                onClick={() => setIsConsumeOpen(true)}
+                onClick={() => {
+                  setConsumeQuantity(String(Math.min(1, item.quantity)));
+                  setIsConsumeOpen(true);
+                }}
                 className="rounded border-2 border-black bg-amber-300 px-3 py-1 text-sm font-bold hover:bg-amber-400"
               >
                 Use Inventory
@@ -188,28 +189,32 @@ export default function InventoryItemCard({
                   type="number"
                   min="0.01"
                   max={item.quantity}
-                  step="any"
+                  step="0.01"
                   value={consumeQuantity}
                   onChange={(e) => setConsumeQuantity(e.target.value)}
                   className="w-24 rounded border-2 border-black px-2 py-1"
                   aria-label="Quantity to use"
+                  disabled={isConsuming}
                 />
                 <button
                   type="button"
                   onClick={handleConsume}
                   disabled={
+                    isConsuming ||
                     !Number.isFinite(Number(consumeQuantity)) ||
                     Number(consumeQuantity) <= 0 ||
-                    Number(consumeQuantity) > item.quantity
+                    Number(consumeQuantity) > item.quantity ||
+                    Number(Number(consumeQuantity).toFixed(2)) !== Number(consumeQuantity)
                   }
                   className="rounded border-2 border-black bg-green-300 px-3 py-1 text-sm font-bold disabled:opacity-50"
                 >
-                  Confirm
+                  {isConsuming ? "Using..." : "Confirm"}
                 </button>
                 <button
                   type="button"
                   onClick={() => setIsConsumeOpen(false)}
                   className="rounded border-2 border-black px-3 py-1 text-sm"
+                  disabled={isConsuming}
                 >
                   Cancel
                 </button>
@@ -218,25 +223,20 @@ export default function InventoryItemCard({
           </div>
         )}
 
-                {item.lots && item.lots.length > 0 && (
+        {item.lots && item.lots.length > 0 && (
           <div className="mb-4 border-t-2 border-black pt-3">
             <p className="mb-2 text-sm font-bold">
               Stock Lots ({item.lots.length})
             </p>
             <div className="space-y-1">
               {item.lots.slice(0, 3).map((lot) => (
-                <div
-                  key={lot.id}
-                  className="flex justify-between text-xs"
-                >
+                <div key={lot.id} className="flex justify-between text-xs">
                   <span>
                     {lot.quantity} {item.unit || "units"}
                   </span>
                   <span>
                     {lot.expiration_date
-                      ? `Expires ${new Date(
-                          `${lot.expiration_date}T00:00:00`
-                        ).toLocaleDateString()}`
+                      ? `Expires ${new Date(`${lot.expiration_date}T00:00:00`).toLocaleDateString()}`
                       : "No expiration date"}
                   </span>
                 </div>

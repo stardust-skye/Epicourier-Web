@@ -51,6 +51,7 @@ const createMockItem = (
   created_at: new Date().toISOString(),
   updated_at: new Date().toISOString(),
   ingredient: createMockIngredient(1, name),
+  lots: [],
   expiration_status: expirationStatus,
   days_until_expiration: null,
   is_low_stock: false,

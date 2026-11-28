@@ -1,6 +1,10 @@
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import InventoryPage from "@/app/dashboard/inventory/page";
 
+jest.mock("next/navigation", () => ({
+  useRouter: () => ({ push: jest.fn() }),
+}));
+
 // Mock useToast hook
 const mockToast = jest.fn();
 jest.mock("@/hooks/use-toast", () => ({

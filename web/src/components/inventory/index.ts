@@ -6,6 +6,7 @@ export { default as InventorySearchBar } from "./InventorySearchBar";
 export { default as ExpiringSoonBanner } from "./ExpiringSoonBanner";
 export { default as AddInventoryModal } from "./AddInventoryModal";
 export { default as EditInventoryModal } from "./EditInventoryModal";
+export { default as RestockLowStockModal } from "./RestockLowStockModal";
 export { default as DeleteInventoryDialog } from "./DeleteInventoryDialog";
 export { default as BatchDeleteDialog } from "./BatchDeleteDialog";
 export { RecipeRecommendationModal } from "./RecipeRecommendationModal";

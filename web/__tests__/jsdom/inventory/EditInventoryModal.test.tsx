@@ -48,6 +48,7 @@ describe("EditInventoryModal", () => {
     created_at: "2025-01-01T00:00:00Z",
     updated_at: "2025-01-01T00:00:00Z",
     ingredient: mockIngredient,
+    lots: [],
     expiration_status: "good",
     days_until_expiration: 25,
     is_low_stock: false,

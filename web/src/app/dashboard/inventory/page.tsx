@@ -11,7 +11,9 @@ import {
   Square,
   Trash2,
   ShieldCheck,
+  ShoppingCart,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
 import { useReceiptRanking } from "@/hooks/useReceiptRanking";
 import { useVerifiedRecommendations } from "@/hooks/useVerifiedRecommendations";
@@ -24,6 +26,7 @@ import {
   EditInventoryModal,
   DeleteInventoryDialog,
   BatchDeleteDialog,
+  RestockLowStockModal,
 } from "@/components/inventory";
 import { RecipeRecommendationModal } from "@/components/inventory/RecipeRecommendationModal";
 import ReceiptRecommendationsDialog from "@/components/receipt/ReceiptRecommendationsDialog";
@@ -45,6 +48,7 @@ export default function InventoryPage() {
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<InventoryItemWithDetails | null>(null);
   const [deletingItem, setDeletingItem] = useState<InventoryItemWithDetails | null>(null);
+  const [isRestockModalOpen, setIsRestockModalOpen] = useState(false);
 
   // Recipe ranking state (P2): the server ranks against the full inventory
   const [isRecommendModalOpen, setIsRecommendModalOpen] = useState(false);
@@ -55,6 +59,7 @@ export default function InventoryPage() {
   const [isBatchDeleteOpen, setIsBatchDeleteOpen] = useState(false);
 
   const { toast } = useToast();
+  const router = useRouter();
 
     const handleConsume = async (
     item: InventoryItemWithDetails,
@@ -294,6 +299,9 @@ export default function InventoryPage() {
         other: globalSummary.by_location.other,
       }
     : undefined;
+  const restockableItems = allItems.filter(
+    (item) => item.is_low_stock && item.min_quantity !== null && item.quantity < item.min_quantity
+  );
 
   if (loading && items.length === 0) {
     return (
@@ -358,6 +366,14 @@ export default function InventoryPage() {
                   <span>Suggest Recipes</span>
                 </>
               )}
+            </button>
+            <button
+              onClick={() => setIsRestockModalOpen(true)}
+              disabled={restockableItems.length === 0 || isSelectMode}
+              className="brutalism-button-secondary flex items-center gap-2 px-4 py-2 disabled:opacity-50"
+            >
+              <ShoppingCart className="size-4" />
+              <span>Restock Low Stock ({restockableItems.length})</span>
             </button>
             <button
               onClick={() => void verified.request({ num_recipes: 5 })}
@@ -518,6 +534,16 @@ export default function InventoryPage() {
           setEditingItem(null);
           fetchInventory();
           fetchGlobalSummary(); // Refresh global counts
+        }}
+      />
+
+      <RestockLowStockModal
+        isOpen={isRestockModalOpen}
+        items={restockableItems}
+        onClose={() => setIsRestockModalOpen(false)}
+        onSuccess={(listId) => {
+          setIsRestockModalOpen(false);
+          router.push(`/dashboard/shopping/${listId}`);
         }}
       />
 

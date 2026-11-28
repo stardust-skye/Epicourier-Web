@@ -42,6 +42,7 @@ const createMockItem = (
     vit_e_mg: null,
     vit_k_microg: null,
   },
+  lots: [],
   expiration_status: "good",
   days_until_expiration: 14,
   is_low_stock: false,
