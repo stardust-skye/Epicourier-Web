@@ -11,17 +11,11 @@ import { addCalendarDays, calculateExpirationStatus } from "@/utils/inventory/ex
 
 /**
  * GET /api/inventory
- * Get all inventory items for the authenticated user
- *
- * Query params:
- * - location: filter by location (pantry, fridge, freezer, other)
- * - expiring_within: filter items expiring within N days
- * - search: search by ingredient name
+ * Get all inventory items for the authenticated user.
  */
 export async function GET(request: NextRequest) {
   const supabase = await createClient();
 
-  // Check authentication
   const {
     data: { user },
     error: authError,
@@ -31,37 +25,44 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Parse query parameters
   const { searchParams } = new URL(request.url);
   const location = searchParams.get("location") as InventoryLocation | null;
   const expiringWithin = searchParams.get("expiring_within");
   const search = searchParams.get("search");
 
-  // Build query
-  let query = supabase
+  // Cast temporarily because the generated Supabase types may not
+  // include the new inventory_lots table yet.
+  const db = supabase as any;
+
+  let query = db
     .from("user_inventory")
-    .select(
-      `
+    .select(`
       *,
       ingredient:Ingredient (
         id,
         name
+      ),
+      lots:inventory_lots (
+        id,
+        inventory_id,
+        quantity,
+        expiration_date,
+        source,
+        created_at,
+        updated_at
       )
-    `
-    )
+    `)
     .eq("user_id", user.id)
     .order("expiration_date", { ascending: true, nullsFirst: false });
 
-  // Apply filters
   if (location) {
     query = query.eq("location", location);
   }
 
   if (expiringWithin) {
     const days = parseInt(expiringWithin, 10);
+
     if (!isNaN(days)) {
-      // Today in the shared zone, not the UTC date, which is already tomorrow after
-      // 8 pm Eastern and would drop items that expire today.
       const today = asOfDate();
       query = query.lte("expiration_date", addCalendarDays(today, days));
       query = query.gte("expiration_date", today);
@@ -72,53 +73,85 @@ export async function GET(request: NextRequest) {
 
   if (error) {
     console.error("Error fetching inventory:", error);
-    return NextResponse.json({ error: "Failed to fetch inventory" }, { status: 500 });
+    return NextResponse.json(
+      { error: "Failed to fetch inventory" },
+      { status: 500 }
+    );
   }
 
-  // Filter by search term (ingredient name)
   let filteredItems = items || [];
+
   if (search && search.trim()) {
     const searchLower = search.toLowerCase().trim();
-    filteredItems = filteredItems.filter((item) =>
+
+    filteredItems = filteredItems.filter((item: any) =>
       item.ingredient?.name?.toLowerCase().includes(searchLower)
     );
   }
 
-  // Transform items with computed properties
-  const itemsWithDetails: InventoryItemWithDetails[] = filteredItems.map((item) => {
-    const { status, daysUntil } = calculateExpirationStatus(item.expiration_date);
-    return {
-      id: item.id,
-      user_id: item.user_id,
-      ingredient_id: item.ingredient_id,
-      quantity: item.quantity,
-      unit: item.unit,
-      location: item.location,
-      expiration_date: item.expiration_date,
-      min_quantity: item.min_quantity,
-      notes: item.notes,
-      created_at: item.created_at,
-      updated_at: item.updated_at,
-      ingredient: item.ingredient,
-      expiration_status: status,
-      days_until_expiration: daysUntil,
-      is_low_stock: item.min_quantity !== null && item.quantity <= item.min_quantity,
-    };
-  });
+  const itemsWithDetails: InventoryItemWithDetails[] = filteredItems.map(
+    (item: any) => {
+      const { status, daysUntil } = calculateExpirationStatus(
+        item.expiration_date
+      );
 
-  // Calculate summary
+      const lots = [...(item.lots || [])].sort((a: any, b: any) => {
+        if (!a.expiration_date && !b.expiration_date) return 0;
+        if (!a.expiration_date) return 1;
+        if (!b.expiration_date) return -1;
+
+        const dateComparison = a.expiration_date.localeCompare(
+          b.expiration_date
+        );
+
+        if (dateComparison !== 0) return dateComparison;
+
+        const createdComparison = a.created_at.localeCompare(b.created_at);
+
+        if (createdComparison !== 0) return createdComparison;
+
+        return a.id.localeCompare(b.id);
+      });
+
+      return {
+        id: item.id,
+        user_id: item.user_id,
+        ingredient_id: item.ingredient_id,
+        quantity: item.quantity,
+        unit: item.unit,
+        location: item.location,
+        expiration_date: item.expiration_date,
+        min_quantity: item.min_quantity,
+        notes: item.notes,
+        created_at: item.created_at,
+        updated_at: item.updated_at,
+        ingredient: item.ingredient,
+        lots,
+        expiration_status: status,
+        days_until_expiration: daysUntil,
+        is_low_stock:
+          item.min_quantity !== null &&
+          item.quantity <= item.min_quantity,
+      };
+    }
+  );
+
   const summary: InventorySummary = {
     total_items: itemsWithDetails.length,
     expiring_soon: itemsWithDetails.filter(
-      (i) => i.expiration_status === "warning" || i.expiration_status === "critical"
+      (item) =>
+        item.expiration_status === "warning" ||
+        item.expiration_status === "critical"
     ).length,
-    expired: itemsWithDetails.filter((i) => i.expiration_status === "expired").length,
-    low_stock: itemsWithDetails.filter((i) => i.is_low_stock).length,
+    expired: itemsWithDetails.filter(
+      (item) => item.expiration_status === "expired"
+    ).length,
+    low_stock: itemsWithDetails.filter((item) => item.is_low_stock).length,
     by_location: {
-      pantry: itemsWithDetails.filter((i) => i.location === "pantry").length,
-      fridge: itemsWithDetails.filter((i) => i.location === "fridge").length,
-      freezer: itemsWithDetails.filter((i) => i.location === "freezer").length,
-      other: itemsWithDetails.filter((i) => i.location === "other").length,
+      pantry: itemsWithDetails.filter((item) => item.location === "pantry").length,
+      fridge: itemsWithDetails.filter((item) => item.location === "fridge").length,
+      freezer: itemsWithDetails.filter((item) => item.location === "freezer").length,
+      other: itemsWithDetails.filter((item) => item.location === "other").length,
     },
   };
 
@@ -127,12 +160,11 @@ export async function GET(request: NextRequest) {
 
 /**
  * POST /api/inventory
- * Add a new item to inventory
+ * Add inventory and create a separate lot.
  */
 export async function POST(request: NextRequest) {
   const supabase = await createClient();
 
-  // Check authentication
   const {
     data: { user },
     error: authError,
@@ -142,97 +174,151 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  let body: CreateInventoryItemRequest;
+
   try {
-    const body: CreateInventoryItemRequest = await request.json();
-    const { ingredient_id, quantity, unit, location, expiration_date, min_quantity, notes } = body;
-
-    // Validate required fields
-    if (!ingredient_id || typeof ingredient_id !== "number") {
-      return NextResponse.json({ error: "ingredient_id is required" }, { status: 400 });
-    }
-
-    if (quantity === undefined || typeof quantity !== "number" || quantity < 0) {
-      return NextResponse.json({ error: "Valid quantity is required" }, { status: 400 });
-    }
-
-    // Check if ingredient exists
-    const { data: ingredient, error: ingredientError } = await supabase
-      .from("Ingredient")
-      .select("id, name")
-      .eq("id", ingredient_id)
-      .single();
-
-    if (ingredientError || !ingredient) {
-      return NextResponse.json({ error: "Ingredient not found" }, { status: 404 });
-    }
-
-    // Check for existing entry with same ingredient and location
-    const itemLocation = location || "pantry";
-    const { data: existing } = await supabase
-      .from("user_inventory")
-      .select("id, quantity")
-      .eq("user_id", user.id)
-      .eq("ingredient_id", ingredient_id)
-      .eq("location", itemLocation)
-      .single();
-
-    if (existing) {
-      // Update existing item quantity
-      const { data: updated, error: updateError } = await supabase
-        .from("user_inventory")
-        .update({
-          quantity: existing.quantity + quantity,
-          unit: unit || null,
-          expiration_date: expiration_date || null,
-          min_quantity: min_quantity ?? null,
-          notes: notes || null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", existing.id)
-        .select(
-          `
-          *,
-          ingredient:Ingredient (id, name)
-        `
-        )
-        .single();
-
-      if (updateError) {
-        console.error("Error updating inventory item:", updateError);
-        return NextResponse.json({ error: "Failed to update inventory item" }, { status: 500 });
-      }
-
-      return NextResponse.json(updated, { status: 200 });
-    }
-
-    // Create new inventory item
-    const { data: newItem, error: createError } = await supabase
-      .from("user_inventory")
-      .insert({
-        user_id: user.id,
-        ingredient_id,
-        quantity,
-        unit: unit || null,
-        location: itemLocation,
-        expiration_date: expiration_date || null,
-        min_quantity: min_quantity ?? null,
-        notes: notes || null,
-      })
-      .select(
-        `
-        *,
-        ingredient:Ingredient (id, name)
-      `
-      )
-      .single();
-
-    if (createError) {
-      console.error("Error creating inventory item:", createError);
-      return NextResponse.json({ error: "Failed to create inventory item" }, { status: 500 });
-    }
-
-    return NextResponse.json(newItem, { status: 201 });
+    body = await request.json();
   } catch {
-    return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body" },
+      { status: 400 }
+    );
   }
+
+  const {
+    ingredient_id,
+    quantity,
+    unit,
+    location,
+    expiration_date,
+    min_quantity,
+    notes,
+  } = body;
+
+  if (
+    typeof ingredient_id !== "number" ||
+    !Number.isInteger(ingredient_id) ||
+    ingredient_id <= 0
+  ) {
+    return NextResponse.json(
+      { error: "ingredient_id is required" },
+      { status: 400 }
+    );
+  }
+
+  if (
+    typeof quantity !== "number" ||
+    !Number.isFinite(quantity) ||
+    quantity < 0 ||
+    quantity > 99999999.99 ||
+    !Number.isInteger(quantity * 100)
+  ) {
+    return NextResponse.json(
+      { error: "Valid quantity is required" },
+      { status: 400 }
+    );
+  }
+
+  const itemLocation = location || "pantry";
+  const validLocations = ["pantry", "fridge", "freezer", "other"];
+
+  if (!validLocations.includes(itemLocation)) {
+    return NextResponse.json(
+      { error: "Invalid inventory location" },
+      { status: 400 }
+    );
+  }
+
+  const db = supabase as any;
+
+  const { data: ingredient, error: ingredientError } = await db
+    .from("Ingredient")
+    .select("id")
+    .eq("id", ingredient_id)
+    .single();
+
+  if (ingredientError || !ingredient) {
+    return NextResponse.json(
+      { error: "Ingredient not found" },
+      { status: 404 }
+    );
+  }
+
+  // This database function updates the aggregate inventory quantity
+  // and creates the new lot in one transaction.
+  const { data: inventoryId, error: addError } = await db.rpc(
+    "add_inventory_with_lot",
+    {
+      p_ingredient_id: ingredient_id,
+      p_quantity: quantity,
+      p_unit: unit || null,
+      p_location: itemLocation,
+      p_expiration_date: expiration_date || null,
+      p_min_quantity: min_quantity ?? null,
+      p_notes: notes || null,
+    }
+  );
+
+  if (addError) {
+    console.error("Error adding inventory lot:", addError);
+
+    if (addError.message?.includes("invalid_quantity")) {
+      return NextResponse.json(
+        { error: "Invalid quantity" },
+        { status: 400 }
+      );
+    }
+
+    if (addError.message?.includes("invalid_location")) {
+      return NextResponse.json(
+        { error: "Invalid inventory location" },
+        { status: 400 }
+      );
+    }
+
+    return NextResponse.json(
+      { error: "Failed to add inventory item" },
+      { status: 500 }
+    );
+  }
+
+  // Return the updated aggregate item, including all of its lots.
+  const { data: updatedItem, error: fetchError } = await db
+    .from("user_inventory")
+    .select(`
+      *,
+      ingredient:Ingredient (id, name),
+      lots:inventory_lots (*)
+    `)
+    .eq("id", inventoryId)
+    .eq("user_id", user.id)
+    .single();
+
+  if (fetchError || !updatedItem) {
+    console.error("Error fetching updated inventory item:", fetchError);
+    return NextResponse.json(
+      { error: "Inventory was added, but could not be retrieved" },
+      { status: 500 }
+    );
+  }
+
+    updatedItem.lots = [...(updatedItem.lots || [])].sort(
+    (a: any, b: any) => {
+      if (!a.expiration_date && !b.expiration_date) {
+        return a.created_at.localeCompare(b.created_at) ||
+          a.id.localeCompare(b.id);
+      }
+      if (!a.expiration_date) return 1;
+      if (!b.expiration_date) return -1;
+
+      return (
+        a.expiration_date.localeCompare(b.expiration_date) ||
+        a.created_at.localeCompare(b.created_at) ||
+        a.id.localeCompare(b.id)
+      );
+    }
+  );
+
+  return NextResponse.json(updatedItem, { status: 200 });
 }
+
