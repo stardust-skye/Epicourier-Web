@@ -56,6 +56,43 @@ export default function InventoryPage() {
 
   const { toast } = useToast();
 
+    const handleConsume = async (
+    item: InventoryItemWithDetails,
+    quantity: number
+  ) => {
+    try {
+      const response = await fetch(`/api/inventory/${item.id}/consume`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ quantity }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error || "Failed to consume inventory");
+      }
+
+      toast({
+        title: "Inventory Updated",
+        description: `Used ${quantity} ${item.unit || "units"} of ${item.ingredient?.name || "item"}.`,
+      });
+
+      await Promise.all([fetchInventory(), fetchGlobalSummary()]);
+    } catch (error) {
+      toast({
+        title: "Could Not Update Inventory",
+        description:
+          error instanceof Error ? error.message : "Something went wrong",
+        variant: "destructive",
+      });
+
+      throw error;
+    }
+  };
+
   // Fetch global summary (unfiltered) for location counts, and the full row list
   const fetchGlobalSummary = useCallback(async () => {
     try {
@@ -454,6 +491,7 @@ export default function InventoryPage() {
               item={item}
               onEdit={setEditingItem}
               onDelete={setDeletingItem}
+              onConsume={handleConsume}
               isSelectMode={isSelectMode}
               isSelected={selectedItems.has(item.id)}
               onToggleSelect={handleToggleSelect}

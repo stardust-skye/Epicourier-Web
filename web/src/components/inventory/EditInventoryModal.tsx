@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState, useEffect } from "react";
@@ -27,9 +28,6 @@ const LOCATIONS: { value: InventoryLocation; label: string; emoji: string }[] = 
   { value: "other", label: "Other", emoji: "📍" },
 ];
 
-/**
- * Modal for editing an existing inventory item
- */
 export default function EditInventoryModal({
   isOpen,
   item,
@@ -46,14 +44,15 @@ export default function EditInventoryModal({
 
   const { toast } = useToast();
 
-  // Populate form when item changes
   useEffect(() => {
     if (item) {
       setQuantity(String(item.quantity));
       setUnit(item.unit || "");
       setLocation(item.location);
       setExpirationDate(item.expiration_date || "");
-      setMinQuantity(item.min_quantity !== null ? String(item.min_quantity) : "");
+      setMinQuantity(
+        item.min_quantity !== null ? String(item.min_quantity) : ""
+      );
       setNotes(item.notes || "");
     }
   }, [item]);
@@ -63,11 +62,33 @@ export default function EditInventoryModal({
 
     if (!item) return;
 
-    const qty = parseFloat(quantity);
-    if (isNaN(qty) || qty <= 0) {
+    const qty = Number(quantity);
+    const minQty = minQuantity === "" ? null : Number(minQuantity);
+
+    if (
+      !Number.isFinite(qty) ||
+      qty < 0 ||
+      qty > 99999999.99 ||
+      !Number.isInteger(qty * 100)
+    ) {
       toast({
-        title: "⚠️ Invalid Quantity",
-        description: "Please enter a valid quantity",
+        title: "Invalid Quantity",
+        description: "Enter a non-negative quantity with at most two decimal places.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (
+      minQty !== null &&
+      (!Number.isFinite(minQty) ||
+        minQty < 0 ||
+        minQty > 99999999.99 ||
+        !Number.isInteger(minQty * 100))
+    ) {
+      toast({
+        title: "Invalid Minimum Quantity",
+        description: "Enter a non-negative minimum quantity with at most two decimal places.",
         variant: "destructive",
       });
       return;
@@ -84,7 +105,7 @@ export default function EditInventoryModal({
           unit: unit.trim() || null,
           location,
           expiration_date: expirationDate || null,
-          min_quantity: minQuantity ? parseFloat(minQuantity) : null,
+          min_quantity: minQty,
           notes: notes.trim() || null,
         }),
       });
@@ -95,7 +116,7 @@ export default function EditInventoryModal({
       }
 
       toast({
-        title: "✅ Updated",
+        title: "Updated",
         description: `${item.ingredient?.name || "Item"} has been updated`,
       });
 
@@ -103,8 +124,9 @@ export default function EditInventoryModal({
     } catch (error) {
       console.error("Error updating inventory item:", error);
       toast({
-        title: "❌ Error",
-        description: error instanceof Error ? error.message : "Failed to update item",
+        title: "Error",
+        description:
+          error instanceof Error ? error.message : "Failed to update item",
         variant: "destructive",
       });
     } finally {
@@ -125,29 +147,32 @@ export default function EditInventoryModal({
       <DialogContent className="max-h-[90vh] overflow-y-auto border-4 border-black bg-amber-50 p-0 shadow-[8px_8px_0px_0px_rgba(0,0,0,1)] sm:max-w-lg">
         <form onSubmit={handleSubmit}>
           <DialogHeader className="border-b-4 border-black bg-blue-300 p-6">
-            <DialogTitle className="text-xl font-black uppercase">Edit Item</DialogTitle>
+            <DialogTitle className="text-xl font-black uppercase">
+              Edit Item
+            </DialogTitle>
             <DialogDescription className="text-sm font-bold text-gray-800">
               {item.ingredient?.name || `Ingredient #${item.ingredient_id}`}
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4 p-6">
-            {/* Quantity and Unit */}
             <div className="grid grid-cols-2 gap-4">
               <div>
                 <label className="mb-2 block text-sm font-bold">
-                  Quantity <span className="text-red-600">*</span>
+                  Quantity
                 </label>
                 <input
                   type="number"
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
-                  min="0.01"
+                  min="0"
+                  max="99999999.99"
                   step="0.01"
                   className="brutalism-input w-full px-3 py-2"
                   disabled={loading}
                 />
               </div>
+
               <div>
                 <label className="mb-2 block text-sm font-bold">Unit</label>
                 <input
@@ -161,9 +186,10 @@ export default function EditInventoryModal({
               </div>
             </div>
 
-            {/* Location */}
             <div>
-              <label className="mb-2 block text-sm font-bold">Storage Location</label>
+              <label className="mb-2 block text-sm font-bold">
+                Storage Location
+              </label>
               <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
                 {LOCATIONS.map(({ value, label, emoji }) => {
                   const isActive = location === value;
@@ -196,9 +222,10 @@ export default function EditInventoryModal({
               </div>
             </div>
 
-            {/* Expiration Date */}
             <div>
-              <label className="mb-2 block text-sm font-bold">Expiration Date</label>
+              <label className="mb-2 block text-sm font-bold">
+                Expiration Date
+              </label>
               <input
                 type="date"
                 value={expirationDate}
@@ -208,14 +235,16 @@ export default function EditInventoryModal({
               />
             </div>
 
-            {/* Min Quantity (for low stock alerts) */}
             <div>
-              <label className="mb-2 block text-sm font-bold">Min Quantity (Low Stock Alert)</label>
+              <label className="mb-2 block text-sm font-bold">
+                Min Quantity (Low Stock Alert)
+              </label>
               <input
                 type="number"
                 value={minQuantity}
                 onChange={(e) => setMinQuantity(e.target.value)}
                 min="0"
+                max="99999999.99"
                 step="0.01"
                 placeholder="Alert when below this amount"
                 className="brutalism-input w-full px-3 py-2"
@@ -223,7 +252,6 @@ export default function EditInventoryModal({
               />
             </div>
 
-            {/* Notes */}
             <div>
               <label className="mb-2 block text-sm font-bold">Notes</label>
               <textarea
@@ -247,6 +275,7 @@ export default function EditInventoryModal({
             >
               Cancel
             </button>
+
             <button
               type="submit"
               className="brutalism-button-primary flex items-center gap-2 px-4 py-2"

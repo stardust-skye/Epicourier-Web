@@ -15,6 +15,10 @@ interface InventoryItemCardProps {
   isSelected?: boolean;
   onToggleSelect?: (item: InventoryItemWithDetails) => void;
   className?: string;
+  onConsume?: (
+    item: InventoryItemWithDetails,
+    quantity: number
+  ) => Promise<void> | void;
 }
 
 const LOCATION_COLORS: Record<string, string> = {
@@ -42,9 +46,12 @@ export default function InventoryItemCard({
   isSelectMode = false,
   isSelected = false,
   onToggleSelect,
+  onConsume,
   className,
 }: InventoryItemCardProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const [isConsumeOpen, setIsConsumeOpen] = useState(false);
+  const [consumeQuantity, setConsumeQuantity] = useState("1");
 
   const locationColor = LOCATION_COLORS[item.location] || "bg-gray-100";
 
@@ -59,6 +66,34 @@ export default function InventoryItemCard({
   const handleDeleteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     onDelete(item);
+  };
+
+    const handleConsume = async (e: React.MouseEvent) => {
+    e.stopPropagation();
+
+    const quantity = Number(consumeQuantity);
+
+    if (
+      !onConsume ||
+      !Number.isFinite(quantity) ||
+      quantity <= 0 ||
+      quantity > item.quantity
+    ) {
+      return;
+    }
+
+    try {
+      await onConsume(item, quantity);
+      setIsConsumeOpen(false);
+      setConsumeQuantity("1");
+    } catch {
+      // Keep the input open so the user can retry.
+    }
+  };
+
+    await onConsume(item, quantity);
+    setIsConsumeOpen(false);
+    setConsumeQuantity("1");
   };
 
   return (
@@ -134,6 +169,87 @@ export default function InventoryItemCard({
         </div>
 
         {/* Badges */}
+                {!isSelectMode && onConsume && (
+          <div
+            className="mb-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {!isConsumeOpen ? (
+              <button
+                type="button"
+                onClick={() => setIsConsumeOpen(true)}
+                className="rounded border-2 border-black bg-amber-300 px-3 py-1 text-sm font-bold hover:bg-amber-400"
+              >
+                Use Inventory
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="number"
+                  min="0.01"
+                  max={item.quantity}
+                  step="any"
+                  value={consumeQuantity}
+                  onChange={(e) => setConsumeQuantity(e.target.value)}
+                  className="w-24 rounded border-2 border-black px-2 py-1"
+                  aria-label="Quantity to use"
+                />
+                <button
+                  type="button"
+                  onClick={handleConsume}
+                  disabled={
+                    !Number.isFinite(Number(consumeQuantity)) ||
+                    Number(consumeQuantity) <= 0 ||
+                    Number(consumeQuantity) > item.quantity
+                  }
+                  className="rounded border-2 border-black bg-green-300 px-3 py-1 text-sm font-bold disabled:opacity-50"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsConsumeOpen(false)}
+                  className="rounded border-2 border-black px-3 py-1 text-sm"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+                {item.lots && item.lots.length > 0 && (
+          <div className="mb-4 border-t-2 border-black pt-3">
+            <p className="mb-2 text-sm font-bold">
+              Stock Lots ({item.lots.length})
+            </p>
+            <div className="space-y-1">
+              {item.lots.slice(0, 3).map((lot) => (
+                <div
+                  key={lot.id}
+                  className="flex justify-between text-xs"
+                >
+                  <span>
+                    {lot.quantity} {item.unit || "units"}
+                  </span>
+                  <span>
+                    {lot.expiration_date
+                      ? `Expires ${new Date(
+                          `${lot.expiration_date}T00:00:00`
+                        ).toLocaleDateString()}`
+                      : "No expiration date"}
+                  </span>
+                </div>
+              ))}
+              {item.lots.length > 3 && (
+                <p className="text-xs text-gray-500">
+                  +{item.lots.length - 3} more lots
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-2">
           <ExpirationBadge status={item.expiration_status} daysUntil={item.days_until_expiration} />
           <LowStockBadge

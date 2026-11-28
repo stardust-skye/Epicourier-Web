@@ -114,7 +114,7 @@ export function useInventory(options: UseInventoryOptions = {}): UseInventoryRet
 
       try {
         const response = await fetch(`/api/inventory/${id}`, {
-          method: "PATCH",
+          method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
         });

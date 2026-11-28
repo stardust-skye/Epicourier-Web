@@ -500,15 +500,31 @@ export interface InventoryItem {
   updated_at: string;
 }
 
+
 /**
- * Inventory item with ingredient details and computed properties
+ * Individual inventory batch/lot
+ */
+export interface InventoryLot {
+  id: string;
+  inventory_id: string;
+  quantity: number;
+  expiration_date: string | null;
+  source: "manual" | "legacy_backfill" | "adjustment";
+  created_at: string;
+  updated_at: string;
+}
+
+/**
+ * Inventory item with ingredient details, lots, and computed properties
  */
 export interface InventoryItemWithDetails extends InventoryItem {
   ingredient: Ingredient;
+  lots: InventoryLot[];
   expiration_status: ExpirationStatus;
   days_until_expiration: number | null;
   is_low_stock: boolean;
 }
+
 
 /**
  * Request payload for creating an inventory item
