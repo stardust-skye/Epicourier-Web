@@ -14,16 +14,14 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.17537732.svg)](https://doi.org/10.5281/zenodo.17537732)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE.md)
 
-[![Teaser — 28 s](https://img.youtube.com/vi/lIJQWOqHnvw/maxresdefault.jpg)](https://youtu.be/lIJQWOqHnvw)
-
-<sub>▶ **Teaser, 28 seconds** — <https://youtu.be/lIJQWOqHnvw></sub>
+🎬 **Demo videos:** <https://drive.google.com/drive/folders/1_ITgXFFiY0tE8hWXotzjCGJ2vE6cS44-?usp=sharing>
 
 **A recipe score you can add up yourself.**
 
 Epicourier recommends recipes from what is already in your kitchen. Until now the match score was written by a language model, and nobody could check it. This branch replaces that number with a **receipt**: one line per pantry item, the points each line earned, and a total that is exactly their sum. Disagree with a line? Correct it, and the ranking moves the way the rules say it should.
 
 📖 **Docs site:** <https://amihua.github.io/Epicourier-Web/>
-🎬 **Feature walk-through (3 min 41 s):** <https://youtu.be/NPHCkjngmlo>
+🎬 **Feature walk-through:** <https://drive.google.com/drive/folders/1_ITgXFFiY0tE8hWXotzjCGJ2vE6cS44-?usp=sharing>
 
 ---
 

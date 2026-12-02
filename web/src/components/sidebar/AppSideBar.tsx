@@ -50,12 +50,17 @@ const menuItems = [
 ];
 
 export function AppSidebar({ onLogout }: { onLogout: () => void }) {
-  const supabase = createClient();
   const [userEmail, setUserEmail] = useState<string>("");
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setMounted(true);
+    if (process.env.NEXT_PUBLIC_LOCAL_DEMO_MODE === "true") {
+      setUserEmail("demo@epicourier.local");
+      return;
+    }
+
+    const supabase = createClient();
     const fetchUserName = async () => {
       const {
         data: { user },
@@ -64,7 +69,7 @@ export function AppSidebar({ onLogout }: { onLogout: () => void }) {
     };
 
     fetchUserName();
-  }, [supabase]);
+  }, []);
 
   return (
     <Sidebar collapsible="icon" className="brutalism-border brutalism-shadow bg-white">

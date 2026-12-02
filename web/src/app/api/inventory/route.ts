@@ -8,12 +8,54 @@ import type {
 } from "@/types/data";
 import { asOfDate } from "@/lib/receipt-shopping/asOfDate";
 import { addCalendarDays, calculateExpirationStatus } from "@/utils/inventory/expiration";
+import {
+  hasLocalDemoSession,
+  isLocalDemoMode,
+  LOCAL_DEMO_COOKIE,
+} from "@/lib/local-demo-auth";
+import { readLocalDemoData } from "@/lib/local-demo-data";
 
 /**
  * GET /api/inventory
  * Get all inventory items for the authenticated user.
  */
 export async function GET(request: NextRequest) {
+  if (isLocalDemoMode()) {
+    if (!hasLocalDemoSession(request.cookies.get(LOCAL_DEMO_COOKIE)?.value)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { inventory } = readLocalDemoData();
+    const { searchParams } = new URL(request.url);
+    const location = searchParams.get("location");
+    const search = searchParams.get("search")?.trim().toLowerCase();
+    const items = inventory
+      .filter((item) => !location || item.location === location)
+      .filter((item) => !search || item.ingredient.name.toLowerCase().includes(search))
+      .map((item) => ({
+        ...item,
+        lots: [...item.lots],
+        expiration_status: "unknown" as const,
+        days_until_expiration: null,
+        is_low_stock: item.min_quantity !== null && item.quantity <= item.min_quantity,
+      }));
+
+    const summary: InventorySummary = {
+      total_items: items.length,
+      expiring_soon: 0,
+      expired: 0,
+      low_stock: items.filter((item) => item.is_low_stock).length,
+      by_location: {
+        pantry: items.filter((item) => item.location === "pantry").length,
+        fridge: items.filter((item) => item.location === "fridge").length,
+        freezer: items.filter((item) => item.location === "freezer").length,
+        other: items.filter((item) => item.location === "other").length,
+      },
+    };
+
+    return NextResponse.json({ items, summary });
+  }
+
   const supabase = await createClient();
 
   const {

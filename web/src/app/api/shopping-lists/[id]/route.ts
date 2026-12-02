@@ -1,5 +1,11 @@
 import { createClient } from "@/utils/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  hasLocalDemoSession,
+  isLocalDemoMode,
+  LOCAL_DEMO_COOKIE,
+} from "@/lib/local-demo-auth";
+import { readLocalDemoData } from "@/lib/local-demo-data";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -10,9 +16,33 @@ interface RouteParams {
  * Get a single shopping list with all items
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
-  const supabase = await createClient();
   const { id } = await params;
 
+  if (isLocalDemoMode()) {
+    if (!hasLocalDemoSession(request.cookies.get(LOCAL_DEMO_COOKIE)?.value)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { shoppingLists, shoppingListItems } = readLocalDemoData();
+    const list = shoppingLists.find((shoppingList) => shoppingList.id === id);
+    if (!list) {
+      return NextResponse.json({ error: "Shopping list not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      ...list,
+      shopping_list_items: shoppingListItems
+        .filter((item) => item.shopping_list_id === id)
+        .sort((a, b) => a.position - b.position)
+        .map((item) => ({
+          ...item,
+          Ingredient:
+            item.ingredient_id === 1 ? { id: 1, name: "Rice", unit: "kg" } : null,
+        })),
+    });
+  }
+
+  const supabase = await createClient();
   // Check authentication
   const {
     data: { user },

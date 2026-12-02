@@ -1,11 +1,47 @@
 import { createClient } from "@/utils/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  hasLocalDemoSession,
+  isLocalDemoMode,
+  LOCAL_DEMO_COOKIE,
+} from "@/lib/local-demo-auth";
+import {
+  createLocalDemoId,
+  readLocalDemoData,
+  updateLocalDemoData,
+} from "@/lib/local-demo-data";
 
 /**
  * GET /api/shopping-lists
  * Get all shopping lists for the authenticated user
  */
 export async function GET() {
+  if (isLocalDemoMode()) {
+    const { cookies } = await import("next/headers");
+    const cookieStore = await cookies();
+    if (!hasLocalDemoSession(cookieStore.get(LOCAL_DEMO_COOKIE)?.value)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    const { shoppingLists, shoppingListItems } = readLocalDemoData();
+    return NextResponse.json(
+      shoppingLists
+        .filter((list) => !list.is_archived)
+        .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+        .map((list) => {
+          const items = shoppingListItems.filter((item) => item.shopping_list_id === list.id);
+          const checkedCount = items.filter((item) => item.is_checked).length;
+          return {
+            ...list,
+            item_count: items.length,
+            checked_count: checkedCount,
+            progress_percentage:
+              items.length > 0 ? Math.round((checkedCount / items.length) * 100) : 0,
+          };
+        })
+    );
+  }
+
   const supabase = await createClient();
 
   // Check authentication
@@ -66,6 +102,35 @@ export async function GET() {
  * Create a new shopping list
  */
 export async function POST(request: NextRequest) {
+  if (isLocalDemoMode()) {
+    if (!hasLocalDemoSession(request.cookies.get(LOCAL_DEMO_COOKIE)?.value)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    try {
+      const body = await request.json();
+      const { name, description } = body;
+      if (typeof name !== "string" || name.trim().length === 0) {
+        return NextResponse.json({ error: "Name is required" }, { status: 400 });
+      }
+
+      const now = new Date().toISOString();
+      const newList = {
+        id: createLocalDemoId(),
+        user_id: "local-demo-user",
+        name: name.trim(),
+        description: typeof description === "string" ? description.trim() || null : null,
+        is_archived: false,
+        created_at: now,
+        updated_at: now,
+      };
+      updateLocalDemoData((data) => data.shoppingLists.push(newList));
+      return NextResponse.json(newList, { status: 201 });
+    } catch {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+  }
+
   const supabase = await createClient();
 
   // Check authentication

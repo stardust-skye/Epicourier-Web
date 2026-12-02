@@ -1,5 +1,11 @@
 import { createClient } from "@/utils/supabase/server";
 import { NextRequest, NextResponse } from "next/server";
+import {
+  hasLocalDemoSession,
+  isLocalDemoMode,
+  LOCAL_DEMO_COOKIE,
+} from "@/lib/local-demo-auth";
+import { createLocalDemoId, updateLocalDemoData } from "@/lib/local-demo-data";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
@@ -10,9 +16,68 @@ interface RouteParams {
  * Add an item to a shopping list
  */
 export async function POST(request: NextRequest, { params }: RouteParams) {
-  const supabase = await createClient();
   const { id: listId } = await params;
 
+  if (isLocalDemoMode()) {
+    if (!hasLocalDemoSession(request.cookies.get(LOCAL_DEMO_COOKIE)?.value)) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    try {
+      const body = await request.json();
+      const { item_name, ingredient_id, quantity, unit, category, notes } = body;
+      if (typeof item_name !== "string" || item_name.trim().length === 0) {
+        return NextResponse.json({ error: "Item name is required" }, { status: 400 });
+      }
+
+      const now = new Date().toISOString();
+      const item = {
+        id: createLocalDemoId(),
+        shopping_list_id: listId,
+        ingredient_id: typeof ingredient_id === "number" ? ingredient_id : null,
+        item_name: item_name.trim(),
+        quantity: typeof quantity === "number" && quantity > 0 ? quantity : 1,
+        unit: typeof unit === "string" && unit.trim() ? unit.trim() : null,
+        category: typeof category === "string" && category.trim() ? category.trim() : "Other",
+        is_checked: false,
+        position: 0,
+        notes: typeof notes === "string" && notes.trim() ? notes.trim() : null,
+        created_at: now,
+      };
+
+      let listFound = false;
+      updateLocalDemoData((data) => {
+        const list = data.shoppingLists.find((shoppingList) => shoppingList.id === listId);
+        if (!list) return;
+        listFound = true;
+        item.position =
+          Math.max(
+            -1,
+            ...data.shoppingListItems
+              .filter((shoppingItem) => shoppingItem.shopping_list_id === listId)
+              .map((shoppingItem) => shoppingItem.position)
+          ) + 1;
+        data.shoppingListItems.push(item);
+        list.updated_at = now;
+      });
+
+      if (!listFound) {
+        return NextResponse.json({ error: "Shopping list not found" }, { status: 404 });
+      }
+
+      return NextResponse.json(
+        {
+          ...item,
+          Ingredient: item.ingredient_id === 1 ? { id: 1, name: "Rice", unit: "kg" } : null,
+        },
+        { status: 201 }
+      );
+    } catch {
+      return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
+    }
+  }
+
+  const supabase = await createClient();
   // Check authentication
   const {
     data: { user },

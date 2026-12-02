@@ -19,6 +19,7 @@
 # next.js
 /.next/
 /out/
+/.local-demo-data.json
 
 # production
 /build

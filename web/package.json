@@ -5,8 +5,8 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "dev:frontend": "next dev --turbopack",
-    "dev:backend": "cd ../backend && make dev",
-    "dev:full": "concurrently -n \"frontend,backend\" -c \"cyan,magenta\" \"npm run dev:frontend\" \"npm run dev:backend\"",
+    "dev:backend": "cd ../backend && uv run uvicorn api.index:app --reload --host 0.0.0.0 --port 8000",
+    "dev:full": "node scripts/dev-full.mjs",
     "build": "next build --turbopack",
     "start": "next start",
     "lint": "eslint",
